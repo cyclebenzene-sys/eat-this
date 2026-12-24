@@ -46,8 +46,8 @@ a{color:inherit}
 .cell{display:flex;justify-content:space-between;align-items:center;gap:6px;min-height:48px;padding:4px 8px 4px 12px;background:none;border:0;border-bottom:1px solid var(--line);text-align:left}
 .cell:nth-child(odd){border-right:1px solid var(--line)}
 .cell:nth-last-child(-n+2){border-bottom:0}
-.cell i{flex:none;width:28px;height:28px;border:1.5px solid var(--line);position:relative}
-.cell svg{position:absolute;inset:-7px -7px -3px -3px;width:36px;height:36px;fill:none;stroke:var(--red);stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
+.cell i,.tick i{flex:none;width:28px;height:28px;border:1.5px solid var(--line);position:relative}
+.cell svg,.tick svg{position:absolute;inset:-7px -7px -3px -3px;width:36px;height:36px;fill:none;stroke:var(--red);stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
 .cell[data-v="1"]{font-weight:700}
 .cell[data-v="-1"] span{text-decoration:line-through;color:var(--soft)}
 .seg{display:flex;border:1.5px solid var(--ink);background:var(--card)}
@@ -72,7 +72,7 @@ input[type=range]{flex:1;accent-color:var(--red);height:44px;min-width:130px}
 .where{font-weight:700}
 
 .bar{position:sticky;bottom:0;background:var(--card);border-top:2px solid var(--ink);padding-block:10px max(10px,env(safe-area-inset-bottom))}
-.bar .in{display:grid;grid-template-columns:auto 1fr;gap:8px 10px}
+.bar .in{display:grid;grid-template-columns:auto auto 1fr;gap:8px}.bar .btn{padding-inline:12px}
 .bar p{grid-column:1/-1;font-size:15px}
 .bar p b{font:400 24px/1 var(--disp);color:var(--red);padding-inline:2px}
 .fix{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}
@@ -81,7 +81,7 @@ input[type=range]{flex:1;accent-color:var(--red);height:44px;min-width:130px}
 
 /* 招牌 */
 .wall{background:var(--wall);color:#fff;min-height:100dvh;padding-block:18px 40px}
-.wall .in{max-width:640px;display:grid;gap:18px}
+.wall{--red:#c9231b;--line:#8d95c4}.wall .in{max-width:640px;display:grid;gap:18px}
 .back{justify-self:start;background:none;border:0;border-bottom:2px solid #ffffff80;color:#fff;min-height:44px;padding:10px 0 4px}
 .sign{background:var(--sign);color:var(--signink);border:6px solid #fff;box-shadow:0 0 0 2px #5e0d08,0 10px 0 #5e0d0866;text-align:center;position:relative;margin-top:22px;width:100%;padding:0;display:block}
 .sign::before,.sign::after{content:"";position:absolute;top:-30px;width:8px;height:24px;background:#5e0d08}
@@ -103,6 +103,16 @@ input[type=range]{flex:1;accent-color:var(--red);height:44px;min-width:130px}
 .vs{display:grid;gap:12px}
 .vs .sign{cursor:pointer}.vs .sign b{min-height:96px}
 .or{text-align:center;font:400 24px/1 var(--disp)}
+/* 清單 */
+.wall .seg{background:#fff5f5;color:#1c2b6b;border-color:#fff5f5}.wall .seg [aria-pressed=true]{background:var(--sign);color:#2a1206}
+.list{list-style:none;margin:0;padding:0;background:#fff5f5;color:#1c2b6b}
+.list li{display:grid;grid-template-columns:1fr 56px;border-bottom:1px solid #c5c9e2}
+.list .open{background:none;border:0;text-align:left;padding:11px 4px 11px 14px}
+.list b{display:block;font-size:18px;line-height:1.35;overflow-wrap:anywhere}
+.list small{display:block;font-size:14px;color:#4b568b}
+.tick{background:none;border:0;display:grid;place-items:center}
+.wall .list :focus-visible{outline-color:var(--red);outline-offset:-3px}
+.dock{position:sticky;bottom:0;background:var(--wall);padding-block:10px max(10px,env(safe-area-inset-bottom));display:grid;gap:6px}
 dialog{border:0;padding:0;background:var(--bg);color:var(--ink);width:min(560px,calc(100vw - 24px));max-height:88dvh}
 dialog::backdrop{background:#1f0a0acc}
 .dlg{padding:20px;display:grid;gap:14px}
@@ -115,7 +125,7 @@ dialog::backdrop{background:#1f0a0acc}
 .slip.mine{grid-template-columns:1.1fr 1fr;grid-template-areas:"mode mode" "type loc" "type dist" "cuis bud" "cuis opt";column-gap:44px;grid-template-rows:auto auto 1fr auto 1fr}
 .slip.best{grid-template-columns:1fr 1fr;grid-template-areas:"mode mode" "loc rate" "dist bud" "opt opt";column-gap:44px}
 #sMode{grid-area:mode}#sLoc{grid-area:loc}#sType{grid-area:type}#sCuis{grid-area:cuis}#sDist{grid-area:dist}#sBud{grid-area:bud}#sRate{grid-area:rate}#sOpt{grid-area:opt}
-.bar .in{grid-template-columns:1fr auto minmax(240px,auto);align-items:center}.bar p{grid-column:auto}
+.bar .in{grid-template-columns:1fr auto auto minmax(240px,auto);align-items:center}.bar p{grid-column:auto}
 .vs{grid-template-columns:1fr auto 1fr;align-items:center}
 }
 @media(max-width:320px){.top .in{grid-template-columns:1fr}.top svg{display:none}.bar .in,.two,.grid{grid-template-columns:1fr}.cell:nth-child(odd){border-right:0}.cell:nth-last-child(2){border-bottom:1px solid var(--line)}.seg{flex-wrap:wrap}}
@@ -171,7 +181,7 @@ dialog::backdrop{background:#1f0a0acc}
   </div></div>
 
   <div class="bar"><div class="in"><p id="stat" role="status"></p><div class="fix" id="fix" hidden></div>
-    <button class="btn" id="pk">兩家兩家比</button><button class="btn go" id="go">幫我決定</button></div></div>
+    <button class="btn" id="list">看清單</button><button class="btn" id="pk">兩家兩家比</button><button class="btn go" id="go">幫我決定</button></div></div>
   <footer class="in foot">店家資料 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>。距離和時間是用直線距離推估的，實際以導航為準。</footer>
 </main>
 
@@ -313,6 +323,12 @@ const rank=(L,f,x,rnd)=>L.filter(p=>!fails(p,f,x).length).map(p=>({p,s:score(p,f
 /* 只放寬某一項，會多出幾家 */
 const relax=(L,f,x,keys)=>L.filter(p=>{const o=fails(p,f,x);return o.length&&o.every(k=>keys.includes(k))}).length;
 
+/* 清單排序；沒有資料的排最後 */
+function sortList(L,by){
+  const v={near:p=>p.d,cheap:p=>mid(p)??Infinity,rating:p=>-(trust(p)??-Infinity)}[by];
+  return[...L].sort((a,b)=>{const x=v(a),y=v(b);return x===y?a.d-b.d:x-y});
+}
+
 function fromOSM(e){
   const g=e.tags||{},name=(g['name:zh-Hant']||g['name:zh']||g.name||'').trim(),tags=(g.cuisine||'').toLowerCase().split(/[;,、]/).map(s=>s.trim()).filter(Boolean);
   if(g['diet:vegetarian']==='only'||g['diet:vegan']==='only')tags.push('vegetarian');
@@ -342,7 +358,7 @@ function queries(f){
   if(o.length===1)o[0].pages=2;
   return o.slice(0,6);
 }
-return{TYPES,CUIS,BY,T,C,DETOUR,MAXKM,meters,classify,drinkOnly,guessPrice,hours,roadKm,mins,radius,want,nope,mid,fails,trust,score,rank,relax,fromOSM,hydrate,fromGoogle,queries};
+return{TYPES,CUIS,BY,T,C,DETOUR,MAXKM,meters,classify,drinkOnly,guessPrice,hours,roadKm,mins,radius,want,nope,mid,fails,trust,score,rank,relax,sortList,fromOSM,hydrate,fromGoogle,queries};
 })();
 </script>
 
@@ -481,6 +497,7 @@ function draw(){
   if(S.loc&&!$('where').dataset.err)$('where').innerHTML=`出發點：<span class="where">${esc(S.loc.name)}</span>`;
   bar();
 }
+const lock=v=>['go','pk','list'].forEach(i=>$(i).disabled=v);
 function bar(){
   const best=f.mode==='best',g=isG(),st=$('stat');let ok=true,h='';
   const wait=()=>`正在抓附近的店，已經 <span id="sec">${Math.round((Date.now()-job.t0)/1000)}</span> 秒。第一次比較久，之後這一帶會直接打開。`;
@@ -497,7 +514,7 @@ function bar(){
   }
   if(!(osmList()&&!g&&!best))suggest(null);
   st.innerHTML=h;st.classList.toggle('err',!!msg&&!busy);
-  $('go').disabled=$('pk').disabled=busy||!ok;
+  lock(busy||!ok);
   if(best&&!g&&S.loc&&!busy){fixes=[['設定 Google 金鑰',()=>openSet()],['改成照我勾的選',()=>{f.mode='mine'}]];showFix()}
   else if(msg&&!busy&&g){fixes=[['改用免費地圖',()=>{S.useG=false;if(f.mode==='best')f.mode='mine'}]];showFix()}
 }
@@ -569,14 +586,16 @@ $('locForm').onsubmit=async e=>{
 /* ---------- 決定 ---------- */
 let round=null,cur=null;
 const stage=$('stageIn');
-let inStage=false;
-function toStage(html){stage.innerHTML=html;$('home').hidden=true;$('stage').hidden=false;if(!inStage){inStage=true;history.pushState({s:1},'')}scrollTo(0,0);stage.querySelector('h2,.sign')?.focus?.()}
-function toHome(){inStage=false;$('stage').hidden=true;$('home').hidden=false;msg='';draw();scrollTo(0,0)}
-addEventListener('popstate',()=>{if(inStage)toHome()});
+let depth=0; // 0 首頁、1 決定畫面、2 從清單點開的店
+history.scrollRestoration='manual';
+function toStage(html){stage.innerHTML=html;$('home').hidden=true;$('stage').hidden=false;if(!depth){depth=1;history.pushState({s:1},'')}scrollTo(0,0);stage.querySelector('h2,.sign')?.focus?.()}
+function toHome(){depth=0;$('stage').hidden=true;$('home').hidden=false;msg='';draw();scrollTo(0,0)}
+addEventListener('popstate',()=>{if(depth===2){depth=1;showList()}else if(depth)toHome()});
+const goHome=()=>{const d=depth;toHome();if(d)history.go(-d)};
 if(history.state?.s)history.replaceState(null,'');
 
 async function start(kind){
-  if(busy)return;busy=true;msg='';$('go').disabled=$('pk').disabled=true;
+  if(busy)return;busy=true;msg='';lock(true);
   try{
     let L;
     if(isG()){msg='正在問 Google…';bar();L=await gList()}
@@ -589,13 +608,14 @@ async function start(kind){
         if(f.mode==='best')fixes.push(['門檻降到 4.0、30 則',()=>{f.minR=4;f.minN=30}]);
         fixes.push(['再遠一點',()=>{f.dist=f.unit==='min'?Math.ceil(f.dist*1.5):Math.min(K.MAXKM,Math.ceil(f.dist*3)/2)}]);showFix()}
       else draw();return}
-    round={L,n,seen:[],x:{},left:SWAPS};
-    if(kind==='pk'){const top=pool().slice(0,5);if(top.length<2){show(top[0])}else pkStart(top)}
+    round={L,n,seen:[],x:{},left:SWAPS,tick:new Set(),max:20};
+    if(kind==='list'){round.all=pool();round.sort=L.some(p=>p.rating!=null)?'rating':'near';showList()}
+    else if(kind==='pk'){const top=pool().slice(0,5);if(top.length<2){show(top[0])}else pkStart(top)}
     else show(pool()[0]);
-  }catch(e){busy=false;msg=isG()?esc(e.message):'地圖伺服器太忙，沒有拿到資料。等一下再按一次「幫我決定」。';bar();if(!isG())$('go').disabled=$('pk').disabled=false}
+  }catch(e){busy=false;msg=isG()?esc(e.message):'地圖伺服器太忙，沒有拿到資料。等一下再按一次。';bar();if(!isG())lock(false)}
 }
 const pool=()=>K.rank(round.L,f,{...ctx(),...round.x,seen:new Set(round.seen.map(p=>p.id))});
-$('go').onclick=()=>start('one');$('pk').onclick=()=>start('pk');
+$('go').onclick=()=>start('one');$('pk').onclick=()=>start('pk');$('list').onclick=()=>start('list');
 
 const label=p=>[...p.cuis.map(k=>K.C[k].n),...p.types.map(k=>K.T[k].n)].slice(0,3).join('　')||'種類沒有標示';
 const fs=n=>{const l=[...n].reduce((a,c)=>a+(c.charCodeAt(0)<256?.55:1),0);return l<=4?'clamp(56px,17vw,92px)':l<=7?'clamp(40px,12vw,68px)':l<=12?'clamp(30px,8.6vw,50px)':'clamp(24px,6.4vw,36px)'};
@@ -610,6 +630,7 @@ function facts(p){
   return`<div class="facts"><dl>${row('多遠',`${K.BY[f.by].n}約 ${K.mins(p.d,f.by)} 分鐘`,`約 ${km(p.d)}${p.addr?'，'+esc(p.addr):''}`)}${row('每人',money(p),{guess:'依種類概估，不是店家定價',level:'依 Google 價位等級換算'}[p.src$]||'')}${row('評價',p.rating!=null?`${p.rating.toFixed(1)} 分`:'免費地圖沒有評價',p.rating!=null?`${p.n.toLocaleString()} 則評論`:`<a href="${esc(lookUrl(p))}" target="_blank" rel="noopener">到 Google 地圖看評價</a>`)}${row('營業',o[0],o[1])}</dl>${p.src==='google'?`<p><a href="${esc(lookUrl(p))}" target="_blank" rel="noopener">看評論和照片</a>　資料來源 <span translate="no">Google Maps</span></p>`:''}</div>`;
 }
 function whyText(p){
+  if(round.from)return'你從清單裡挑的。喜歡就決定，不然回清單看別家。';
   const k=round.seen.length;
   if(k)return`換過 ${k} 次，這是照你說的原因調整後的下一家。`;
   if(f.mode==='best')return`${round.n} 家達到門檻，把評分和評論數一起算，這家最高。`;
@@ -619,7 +640,40 @@ function show(p){
   cur=p;
   toStage(`<button class="back" data-a="home">回去改條件</button>${sign(p)}<p>${whyText(p)}</p>${facts(p)}
   <button class="btn big" data-a="ok">就吃這家</button>
-  <button class="btn line" data-a="${round.left?'swap':'pk'}">${round.left?`換一家（還能換 ${round.left} 次）`:'換完了，從看過的裡面比出一家'}</button>`);
+  ${round.from?'<button class="btn line" data-a="back">回清單看別家</button>':`<button class="btn line" data-a="${round.left?'swap':'pk'}">${round.left?`換一家（還能換 ${round.left} 次）`:'換完了，從看過的裡面比出一家'}</button>`}`);
+}
+/* 清單：看得到全部，但隨時可以勾幾家去比，或直接交給我選 */
+const SORTS={rating:'評價高',near:'離我近',cheap:'便宜'};
+function brief(p){
+  const o=p.open?(p.left===Infinity?'現在有開':`開到 ${clock(p.left)}`):p.open===false?'現在沒開':'';
+  return[p.rating!=null&&`${p.rating.toFixed(1)} 分（${p.n.toLocaleString()} 則）`,`${K.BY[f.by].n} ${K.mins(p.d,f.by)} 分鐘`,p.price&&(p.src$==='real'?'':'約 ')+money(p),o].filter(Boolean).join('，');
+}
+function listRows(){
+  return K.sortList(round.all,round.sort).slice(0,round.max).map(p=>{const on=round.tick.has(p.id);return`<li><button class="open" data-a="open" data-id="${esc(p.id)}"><b>${esc(p.name)}</b><small>${label(p)}</small><small>${brief(p)}</small></button><button class="tick" data-a="tick" data-id="${esc(p.id)}" aria-pressed="${on}" aria-label="把${esc(p.name)}加入比較"><i>${on?TICK:''}</i></button></li>`}).join('');
+}
+const dockText=()=>round.tick.size>1?`比這 ${round.tick.size} 家`:'還是幫我選一家';
+function showList(){
+  round.from=null;const g=round.all[0].src==='google',y=round.y||0,left=round.all.length-round.max;
+  toStage(`<button class="back" data-a="home">回去改條件</button><h2>符合的有 ${round.all.length} 家</h2><p>點店名看詳細。猶豫的話，右邊勾 2 到 5 家來比。</p>
+  <div class="seg">${Object.entries(SORTS).filter(([k])=>k!=='rating'||round.all.some(p=>p.rating!=null)).map(([k,n])=>`<button data-a="sort" data-id="${k}" aria-pressed="${k===round.sort}">${n}</button>`).join('')}</div>
+  <ul class="list">${listRows()}</ul>
+  ${left>0?`<button class="btn line" data-a="more">再看 ${Math.min(20,left)} 家（還有 ${left} 家）</button>`:''}
+  <p>${g?'Google 一次最多給 60 家，這裡不一定是全部。資料來源 <span translate="no">Google Maps</span>':'價位是依種類概估的。沒寫營業時間的店，出發前先確認有沒有開。'}</p>
+  <div class="dock"><p id="dockMsg" role="status" hidden></p><button class="btn big" data-a="dock">${dockText()}</button></div>`);
+  scrollTo(0,y);
+}
+function listAct(a,el){
+  const id=el.dataset.id;
+  if(a==='open'){round.y=scrollY;round.from='list';depth=2;history.pushState({s:2},'');show(round.all.find(p=>p.id===id))}
+  else if(a==='sort'){round.sort=id;round.max=20;round.y=0;showList();stage.querySelector(`[data-a=sort][data-id=${id}]`).focus({preventScroll:true})}
+  else if(a==='more'){round.y=scrollY;round.max+=20;showList()}
+  else if(a==='tick'){
+    const T=round.tick,m=$('dockMsg');m.hidden=true;
+    if(T.has(id))T.delete(id);else if(T.size>=5){m.textContent='一次最多比 5 家，先取消一家再勾。';m.hidden=false}else T.add(id);
+    el.setAttribute('aria-pressed',T.has(id));el.firstElementChild.innerHTML=T.has(id)?TICK:'';stage.querySelector('[data-a=dock]').textContent=dockText();
+  }
+  else if(round.tick.size>1)pkStart(round.all.filter(p=>round.tick.has(p.id)));
+  else show(pool()[0]);
 }
 const WHY=[['far','太遠了'],['cost','太貴了'],['type','不想吃這種'],['ate','最近吃過'],['meh','就是沒感覺'],['never','以後都別推這家']];
 $('why').innerHTML=WHY.map(w=>`<button class="btn" data-w="${w[0]}">${w[1]}</button>`).join('');
@@ -640,7 +694,7 @@ $('why').onclick=e=>{
   const c=finalists();
   if(c.length>1)return pkStart(c,'照你說的條件，附近沒有別家了。從看過的裡面選：');
   if(c.length)return done(c[0],'附近只剩這家符合，不用再想了。');
-  toHome();history.back();msg='符合的都看過了，改一下條件再來。';bar();
+  goHome();msg='符合的都看過了，改一下條件再來。';bar();
 };
 const finalists=()=>round.seen.filter(p=>!round.drop?.includes(p.id));
 
@@ -663,8 +717,10 @@ function done(p,why){
   done.undo=()=>{S.hist=S.hist.filter(x=>x!==h);save()};
 }
 stage.addEventListener('click',async e=>{
-  const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
-  if(a==='home'){toHome();history.back()}
+  const el=e.target.closest('[data-a]'),a=el?.dataset.a;if(!a)return;
+  if(a==='home')goHome()
+  else if(['open','sort','more','tick','dock'].includes(a))listAct(a,el);
+  else if(a==='back')history.back();
   else if(a==='ok')done(cur);
   else if(a==='swap'){$('why').querySelector('[data-w=far]').hidden=cur.d<600;$('why').querySelector('[data-w=cost]').hidden=!cur.price;$('dSwap').showModal()}
   else if(a==='pk'){const L=[...finalists(),cur];L.length>1?pkStart(L):done(cur,'其他家都被你刷掉了，就是這家。')}

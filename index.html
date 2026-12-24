@@ -82,6 +82,7 @@ input[type=range]::-moz-range-track{height:12px;border-radius:9px;background:#ff
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:30px;height:30px;margin-top:-9px;border-radius:50%;background:var(--hot);border:4px solid #fff;box-shadow:0 2px 5px #4b2a1e55}
 input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:var(--hot);border:4px solid #fff;box-shadow:0 2px 5px #4b2a1e55}
 .chk{display:flex;gap:12px;align-items:center;min-height:46px}
+.sub{margin-left:36px}
 .chk input{width:24px;height:24px;accent-color:var(--hot);flex:none}
 .hits{display:grid;gap:6px}
 .hits button{min-height:46px;padding:8px 14px;text-align:left;background:#fff;border:0;border-radius:16px}
@@ -216,8 +217,9 @@ dialog::backdrop{background:#4b2a1e99}
 
     <section class="sec" id="sOpt"><h2>其他</h2><div>
       <label class="chk"><input type="checkbox" id="openNow">只要現在有開的</label>
+      <label class="chk sub" id="unkL"><input type="checkbox" id="openUnk"><span>沒寫營業時間的也算<span id="unkN"></span></span></label>
       <label class="chk"><input type="checkbox" id="avoid">避開 7 天內吃過的</label>
-      <label class="chk" id="looseL"><input type="checkbox" id="loose">也包含沒標示種類的店</label></div></section>
+      <label class="chk" id="looseL"><input type="checkbox" id="loose">沒寫種類或價位的也算</label></div></section>
   </div></div>
 
   <div class="bar"><div class="in"><p id="stat" role="status"></p><div class="fix" id="fix" hidden></div>
@@ -248,49 +250,60 @@ dialog::backdrop{background:#4b2a1e99}
 /* 純邏輯：分類、營業時間、篩選、評分。不碰畫面。 */
 const Core=(()=>{
 const TYPES=[
-{k:'rice',n:'飯、便當',q:'飯 便當',p:[80,160],t:/^(rice|bento|beef_bowl|curry|buffet)$/,r:/飯(?!店|糰)|炒飯|丼|便當|弁当|自助餐|快餐|咖哩|米糕|燒臘/},
-{k:'noodle',n:'麵、米粉',q:'麵店',p:[70,200],t:/noodle|ramen|pasta|udon|soba/,r:/麵(?!包)|麺|麪|冬粉|米粉|粄條|河粉|烏龍|米線|酸辣粉|pasta/i},
+{k:'rice',n:'飯、便當',q:'飯 便當',p:[80,160],t:/^(rice|bento|beef_bowl|curry)$/,r:/飯(?!店|糰|館|廳|堂)|肉飯|炒飯|丼|便當|弁当|自助餐|快餐|咖哩|米糕|燒臘/},
+{k:'noodle',n:'麵、米粉',q:'麵店',p:[70,200],t:/noodle|ramen|pasta|udon|soba/,r:/麵(?!包)|麺|麪|冬粉|米粉|粄條|河粉|烏龍(?!茶)|米線|酸辣粉|pasta/i},
 {k:'dumpling',n:'水餃、包子',q:'水餃 鍋貼 湯包',p:[60,160],t:/^(dumplings?|baozi)$/,r:/餃|鍋貼|包子|肉包|煎包|小籠|湯包|扁食|餛飩|抄手|燒賣|饅頭|餡餅|游龍|八方雲集/},
-{k:'soup',n:'粥、湯品',q:'粥 湯品',p:[60,160],t:/^(soup|congee|porridge)$/,r:/粥|羹|湯(?!包)|當歸|四神|虱目魚|薑母鴨|靚鍋/},
-{k:'hotpot',n:'火鍋',q:'火鍋',p:[250,600],t:/hot_?pot|shabu|火鍋|鍋物/,r:/鍋(?!貼|燒|巴|頭)|涮|麻辣燙|壽喜燒|鋤燒|薑母鴨/},
-{k:'bbq',n:'燒肉、烤物',q:'燒肉 燒烤',p:[350,900],t:/bbq|barbecue|yakiniku|grill|yakitori/,r:/燒肉|烤(?!吐司|土司)|串燒|手串|居酒屋|燒鳥|bbq/i},
+{k:'soup',n:'粥、湯品',q:'粥 湯品',p:[60,160],t:/^(soup|congee|porridge)$/,r:/粥|羹|(?<!茶)湯(?!包|圓|翅|居|匙|鍋)|當歸|四神|虱目魚|薑母鴨|靚鍋/},
+{k:'hotpot',n:'火鍋',q:'火鍋',p:[250,600],t:/hot_?pot|shabu|火鍋|鍋物/,r:/鍋(?!貼|燒|巴|頭|粥|飯|麵)|涮|麻辣燙|壽喜燒|鋤燒|薑母鴨/},
+{k:'bbq',n:'燒肉、烤物',q:'燒肉 燒烤',p:[350,900],t:/bbq|barbecue|yakiniku|grill|yakitori/,r:/燒肉(?!飯|丼|便當)|(?<!焗)烤(?!吐司|土司|肉飯|披薩|壽司|麵包|布丁|地瓜|番薯)|串燒|手串|居酒屋|燒鳥|bbq/i},
 {k:'steak',n:'牛排、鐵板',q:'牛排 鐵板燒',p:[180,600],t:/steak|teppanyaki/,r:/牛排|鐵板|鉄板|排餐|steak/i},
-{k:'sushi',n:'壽司、海鮮',q:'壽司 海鮮',p:[150,600],t:/sushi|seafood|sashimi|^fish$/,r:/壽司|寿司|生魚片|刺身|海鮮|海產|漁|sushi/i},
-{k:'fast',n:'漢堡、炸雞',q:'漢堡 炸雞 披薩',p:[90,250],t:/^(burger|fried_chicken|chicken|pizza|hot_dog)$/,r:/漢堡|burger|炸雞|雞排|麥當勞|肯德基|摩斯|頂呱呱|丹丹|披薩|pizza|必勝客|達美樂|subway|潛艇堡/i},
+{k:'sushi',n:'壽司、海鮮',q:'壽司 海鮮',p:[150,600],t:/sushi|seafood|sashimi|^fish$/,r:/壽司|寿司|生魚片|刺身|海鮮|海產|漁[港村市夫場獲貨鮮]|sushi/i},
+{k:'fast',n:'漢堡、炸雞、披薩',q:'漢堡 炸雞 披薩',p:[90,250],t:/^(burger|fried_chicken|chicken|pizza|hot_dog)$/,r:/漢堡|burger|炸雞|雞排|麥當勞|肯德基|摩斯|頂呱呱|丹丹|披薩|pizza|必勝客|達美樂|subway|潛艇堡/i},
 {k:'brunch',n:'早餐、早午餐',q:'早午餐',p:[60,220],t:/breakfast|brunch|sandwich|早午餐/,r:/早午|早餐|早點|早安|早舖|brunch|morning|晨|美而美|美而廉|美芝城|麥味登|拉亞|弘爺|呷尚|吐司|土司|三明治|蛋餅|飯糰|豆漿|燒餅/i},
-{k:'healthy',n:'健康餐',q:'健康餐盒 沙拉',p:[120,240],t:/salad|healthy|poke/,r:/健康|沙拉|輕食|營養|低卡|低GI|健身|舒肥|水煮|餐盒|養生|salad|poke/i},
+{k:'healthy',n:'健康餐',q:'健康餐盒 沙拉',p:[120,240],t:/salad|healthy|poke/,r:/健康(?!.*[鍋滷])|沙拉|輕食|營養|低卡|低GI|健身|舒肥|水煮(?!魚|牛|肉|煎)|餐盒|salad|\bpoke\b|波奇/i},
 {k:'veggie',n:'素食、蔬食',q:'素食 蔬食',p:[80,220],t:/vegetarian|vegan/,r:/蔬食|(?<![元酵因])素(?!材|描|顏)|齋|菩提|vege|vegan/i},
 {k:'snack',n:'小吃、滷味',q:'小吃',p:[50,150],t:/fried_food|street_food|臭豆腐|rice_dumpling|snack/,r:/小吃|滷味|滷王|臭豆腐|[鹹鹽]酥雞|肉圓|肉丸|蚵仔|刈包|潤餅|春捲|鴨頭|雞排|關東煮|甜不辣|米糕|碗粿|麵線|鹽水雞|章魚燒|粽|豬腳|肉羹/},
-{k:'dessert',n:'咖啡、甜點',q:'咖啡廳 甜點',p:[100,280],t:/coffee|cafe|咖啡|dessert|ice_cream|cake|pastry|donut|yogurt/,r:/咖啡|甜(?!不辣)|鬆餅|冰(?!火)|豆花|蛋糕|可麗餅|芋圓|紅豆餅|coffee|caf[eé]|dessert|yogurt|喫茶/i}];
+{k:'dessert',n:'咖啡、甜點',q:'咖啡廳 甜點',p:[100,280],t:/coffee|cafe|咖啡|dessert|ice_cream|cake|pastry|donut|yogurt/,r:/咖啡|甜(?!不辣)|鬆餅|冰(?!火)|豆花|湯圓|蛋糕|可麗餅|芋圓|紅豆餅|coffee|caf[eé]|dessert|yogurt|喫茶/i}];
 const CUIS=[
 {k:'tw',n:'台式',p:[70,220],t:/taiwanese|regional|local|beef[_ ]noodle/,r:/[魯滷]肉|肉燥|[爌控]肉|雞肉飯|肉圓|肉丸|羹|蚵仔|擔仔|意麵|切仔|大麵|牛肉麵|自助餐|便當|臭豆腐|[鹹鹽]酥雞|雞排|豆花|[熱現]炒|海產|鵝肉|鴨肉|當歸|薑母鴨|米糕|碗粿|乾麵|涼麵|麵攤|麵店|小吃|古早味|豆漿|早點|滷味|滷王|刈包|潤餅|虱目魚|鍋燒|粽|豬腳|麵線|排骨|炒麵|炒飯|快餐|[台臺]灣|阿嬤|嘉義|[台臺]南|彰化|鹿港|南投|宜蘭|客家|鹽水雞|鴨頭|扁食|蛋餅|清粥|肉粥|紅豆餅/},
 {k:'cn',n:'中式、川菜',p:[100,350],t:/chinese|sichuan|dumpling|suancaiyu/,r:/四川|重慶|川味|川菜|麻辣(?!臭豆腐|滷味)|湖南|湖州|上海|江浙|北方|東北|山東|山西|刀削|北平|北京|京味|酸辣粉|酸白菜|酸菜白肉|小籠|湯包|餃|鍋貼|餡餅|燒餅|饅頭|外省|新疆|蘭州/},
 {k:'hk',n:'港式',p:[110,350],t:/cantonese|hong_?kong|dim_sum/,r:/港式|香港|燒臘|茶餐廳|飲茶|港點|廣東|廣式|佬廣|煲仔|腸粉|燒賣|叉燒|粵|靚/},
 {k:'jp',n:'日式',p:[180,450],t:/japanese|ramen|sushi|udon|soba|beef_bowl|yakiniku|yakitori|tonkatsu/,r:/日式|日本|拉[麵麺]|壽司|寿司|丼|烏龍麵|[\u3041-\u30ff]{2,}|居酒屋|和食|定食|壽喜燒|鋤燒|關東煮|天婦羅|[麵麺]屋|燒鳥|吉野家|丸龜|大戶屋/},
 {k:'kr',n:'韓式',p:[180,400],t:/korean/,r:/韓|首爾|部隊鍋|豆腐煲|銅盤|korea/i},
-{k:'us',n:'美式',p:[150,400],t:/american|burger|fried_chicken/,r:/美式|burger|麥當勞|肯德基|美國|bbq|潛艇堡|subway|diner|漢堡大師/i},
-{k:'it',n:'義式',p:[180,450],t:/italian|pizza|pasta/,r:/義式|義大利|小義|披薩|pizza|pasta|燉飯|焗/i},
-{k:'th',n:'泰式',p:[180,450],t:/thai/,r:/泰式|泰國|泰[鄉味辣北麵麪]|瓦城|曼谷|thai/i},
-{k:'vn',n:'越式',p:[100,250],t:/vietnam/,r:/越[式南]|河粉|法國麵包|pho\b/i},
-{k:'sea',n:'印度、南洋',p:[130,400],t:/indian|indonesian|malaysian|singapore/,r:/印度|印尼|馬來|新加坡|南洋|清真|肉骨茶|沙嗲|india|indone|halal|makanan/i}];
+{k:'us',n:'美式',p:[150,400],t:/american|burger/,r:/美式|burger|麥當勞|肯德基|美國(?!豬腳|牛)|潛艇堡|subway|diner|漢堡大師/i},
+{k:'it',n:'義式',p:[180,450],t:/italian|pizza|pasta/,r:/義式|義大利|披薩|pizza|pasta|燉飯|焗/i},
+{k:'th',n:'泰式',p:[180,450],t:/thai/,r:/泰式|泰國|(?<![國安永和福])泰[鄉味辣北麵麪]|瓦城|曼谷|\bthai/i},
+{k:'vn',n:'越式',p:[100,250],t:/vietnam/,r:/越[式南]|河粉|\bpho\b/i},
+{k:'sea',n:'印度、南洋',p:[130,400],t:/indian|indonesian|malaysian|singapore/,r:/印度|印尼|馬來|新加坡|南洋|肉骨茶|沙嗲|india|indone|makanan/i}];
 const BY={walk:{n:'走路',v:4.5,g:'walking'},bike:{n:'腳踏車',v:12,g:'bicycling'},moto:{n:'機車',v:25,g:'two-wheeler'},car:{n:'開車',v:26,g:'driving'}};
 const DETOUR=1.3,MAXKM=8;
 const T=Object.fromEntries(TYPES.map(x=>[x.k,x])),C=Object.fromEntries(CUIS.map(x=>[x.k,x]));
 
 function meters(a,b){const r=Math.PI/180,x=(b.lng-a.lng)*r*Math.cos((a.lat+b.lat)/2*r),y=(b.lat-a.lat)*r;return Math.hypot(x,y)*6371000}
+/* 店名有「漢堡」但其實是早餐店 */
+const MORNING=/弘爺|拉亞|呷尚|麥味登|美而美|美而廉|美芝城/;
 function classify(name,tags=[],amenity=''){
-  const hit=L=>L.filter(x=>x.r.test(name)||tags.some(t=>x.t.test(t))).map(x=>x.k);
-  const types=hit(TYPES),cuis=hit(CUIS);
+  const hit=L=>L.filter(x=>x.r.test(name)||tags.some(t=>x.t.test(t))).map(x=>x.k),drop=(a,k)=>a.filter(x=>x!==k);
+  let types=hit(TYPES),cuis=hit(CUIS);
+  if(MORNING.test(name)){types=drop(types,'fast');cuis=drop(cuis,'us')}
+  if(/subway/i.test(name))types=drop(types,'brunch');
+  if(/摩斯|丹丹/.test(name))cuis=drop(cuis,'us');
+  if(cuis.includes('hk'))cuis=drop(cuis,'it'); // 港式焗飯
+  /* 「小吃」「便當」「麵店」哪國菜都會用，已經看得出是別國菜就不算台式 */
+  if(cuis.some(k=>k!=='tw'&&k!=='cn')&&!/[台臺][灣式]/.test(name)&&!tags.includes('taiwanese'))cuis=drop(cuis,'tw');
   if(amenity==='cafe'&&!types.length)types.push('dessert');
   return{types,cuis};
 }
 /* 只賣飲料的店不算一餐 */
 const drinkOnly=(name,tags)=>tags.length>0&&tags.every(t=>/^(bubble_tea|drinks?|juice|tea|飲料|外帶)$/.test(t))&&!classify(name).types.length;
-function guessPrice(types,cuis){
+/* 光看種類太粗，店名看得出是便宜小吃或吃到飽的先用這裡 */
+const BYNAME=[[/吃到飽|放題|buffet/i,[400,900]],[/臭臭鍋|小火鍋|迷你火鍋/,[130,280]],[/[魯滷]肉飯|雞肉飯|肉燥飯|陽春麵|乾麵|涼麵|切仔|麵線|米粉湯|肉羹|碗粿|扁食|肉圓/,[40,110]],[/牛肉麵/,[130,260]],[/水餃|鍋貼|煎包|八方雲集/,[60,130]],[MORNING,[50,130]],[/早餐|早點|豆漿|燒餅/,[50,130]]];
+function guessPrice(types,cuis,name=''){
+  const by=BYNAME.find(x=>x[0].test(name));if(by)return by[1];
   const c=cuis.map(k=>C[k]).find(x=>!['tw','cn'].includes(x.k)),t=types.map(k=>T[k]);
   if(c&&!t.length)return c.p;
   if(c&&t.every(x=>['rice','noodle','soup'].includes(x.k)))return[0,1].map(i=>Math.round((c.p[i]+t[0].p[i])/20)*10);
-  if(t.length)return[Math.min(...t.map(x=>x.p[0])),Math.max(...t.map(x=>x.p[1]))];
+  if(t.length)return[0,1].map(i=>Math.round(t.reduce((a,x)=>a+x.p[i],0)/t.length/10)*10);
   return cuis.length?C[cuis[0]].p:null;
 }
 /* OSM opening_hours 常見寫法；看不懂就回 null（未知），不亂猜 */
@@ -336,20 +349,25 @@ function fails(p,f,x={}){
   if(p.d>radius(f))o.push('dist');
   if(f.mode==='mine'){
     if(w.length&&!w.some(k=>p.types.includes(k)))o.push(p.types.length?'type':'unknown');
-    if(wc.length&&!wc.some(k=>p.cuis.includes(k)))o.push(p.cuis.length?'cuis':'unknown');
+    if(wc.length&&!wc.some(k=>p.cuis.includes(k)))o.push(p.cuis.length?'cuis':'unkCuis');
     if(nope(f.types).some(k=>p.types.includes(k))||nope(f.cuis).some(k=>p.cuis.includes(k)))o.push('no');
   }else{
     if(!(p.rating>=f.minR)||!(p.n>=f.minN))o.push('rating');
   }
   if(!w.length&&p.types.length===1&&p.types[0]==='dessert')o.push('no');
   const lo=f.bmin===''?0:+f.bmin,hi=f.bmax===''?Infinity:+f.bmax,a=Math.min(lo,hi),b=Math.max(lo,hi);
-  if(p.price&&(p.price[0]>b||p.price[1]<a))o.push('budget');
-  if(f.openNow&&(p.open===false||(p.open&&p.left<mins(p.d,f.by)+20)))o.push('closed');
+  if(f.bmin!==''||f.bmax!==''){const m=mid(p);if(m==null)o.push('noprice');else if(m<a||m>b)o.push('budget')}
+  if(f.openNow){if(p.open==null){if(!f.openUnk)o.push('nohours')}else if(!p.open||p.left<mins(p.d,f.by)+20)o.push('closed')}
   if(x.block?.has(p.id))o.push('no');
   if(f.avoid&&x.eaten?.has(p.id))o.push('eaten');
   if(x.seen?.has(p.id))o.push('no');
   if(x.maxD&&p.d>x.maxD||x.maxP&&mid(p)>=x.maxP||x.noT?.some(k=>p.types.includes(k)))o.push('no');
-  return f.loose?o.filter(k=>k!=='unknown'):o;
+  return f.loose?o.filter(k=>!['unknown','unkCuis','noprice'].includes(k)):o;
+}
+/* 顯示時把他勾的種類和口味排前面，才看得出為什麼選到這家 */
+function front(p,f){
+  const on=f.mode==='mine',by=(a,o)=>on?[...a.filter(k=>o[k]===1),...a.filter(k=>o[k]!==1)]:[...a];
+  return{types:by(p.types,f.types),cuis:by(p.cuis,f.cuis)};
 }
 /* 評論少的店往 4.0 拉，避免 3 則 5 星贏過 800 則 4.6 */
 const trust=p=>p.rating==null?null:(p.n*p.rating+80*4)/(p.n+80);
@@ -376,16 +394,16 @@ function fromOSM(e){
   if(!name||lat==null||drinkOnly(name,tags))return null;
   return{id:'o:'+e.type[0]+e.id,name,lat,lng,tags,am:g.amenity,oh:g.opening_hours||'',addr:[g['addr:street'],g['addr:housenumber']&&g['addr:housenumber']+'號'].filter(Boolean).join('')};
 }
-function hydrate(r,loc,now){const c=classify(r.name,r.tags,r.am),h=hours(r.oh,now),price=guessPrice(c.types,c.cuis);return{...r,...c,...h,d:meters(loc,r),price,src$:price?'guess':null,rating:null,n:0,src:'osm'}}
+function hydrate(r,loc,now){const c=classify(r.name,r.tags,r.am),h=hours(r.oh,now),price=guessPrice(c.types,c.cuis,r.name);return{...r,...c,...h,d:meters(loc,r),price,src$:price?'guess':null,rating:null,n:0,src:'osm'}}
 const LEVEL={PRICE_LEVEL_FREE:[0,50],PRICE_LEVEL_INEXPENSIVE:[50,200],PRICE_LEVEL_MODERATE:[200,600],PRICE_LEVEL_EXPENSIVE:[600,1500],PRICE_LEVEL_VERY_EXPENSIVE:[1500,Infinity]};
 function fromGoogle(g,loc,hint={},now=new Date()){
-  const name=g.displayName?.text||'',c=classify(name,[]),add=(a,k)=>k&&!a.includes(k)&&a.push(k);
+  const name=g.displayName?.text||'',c=classify(name,[]),add=(a,k)=>k&&!a.length&&a.push(k); // 店名看不出來才相信搜尋的種類
   add(c.types,hint.t);add(c.cuis,hint.c);
   const r=g.priceRange,u=m=>Number(m?.units||0);
   let price=null,s=null;
   if(r&&(r.startPrice||r.endPrice)){price=[u(r.startPrice),r.endPrice?u(r.endPrice):Infinity];s='real'}
   else if(LEVEL[g.priceLevel]){price=LEVEL[g.priceLevel];s='level'}
-  else if(price=guessPrice(c.types,c.cuis))s='guess';
+  else if(price=guessPrice(c.types,c.cuis,name))s='guess';
   const h=g.currentOpeningHours,open=typeof h?.openNow==='boolean'?h.openNow:null,left=open?(h.nextCloseTime?(new Date(h.nextCloseTime)-now)/60000:Infinity):undefined;
   const at={lat:g.location.latitude,lng:g.location.longitude};
   return{id:'g:'+g.id,name,...at,...c,open,left,d:meters(loc,at),price,src$:s,rating:g.rating??null,n:g.userRatingCount||0,url:g.googleMapsUri,addr:g.shortFormattedAddress||'',src:'google'};
@@ -398,7 +416,7 @@ function queries(f){
   if(o.length===1)o[0].pages=2;
   return o.slice(0,6);
 }
-return{TYPES,CUIS,BY,T,C,DETOUR,MAXKM,meters,classify,drinkOnly,guessPrice,hours,roadKm,mins,radius,want,nope,mid,fails,trust,score,rank,relax,sortList,fromOSM,hydrate,fromGoogle,queries};
+return{TYPES,CUIS,BY,T,C,DETOUR,MAXKM,meters,classify,drinkOnly,guessPrice,hours,roadKm,mins,radius,want,nope,mid,fails,front,trust,score,rank,relax,sortList,fromOSM,hydrate,fromGoogle,queries};
 })();
 </script>
 
@@ -411,7 +429,7 @@ const DAY=864e5,SWAPS=3,GCAP=900;
 /* ---------- 記憶 ---------- */
 const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
 const write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}};
-const F0={mode:'mine',types:{},cuis:{},by:'moto',unit:'min',dist:10,bmin:'',bmax:'',openNow:true,avoid:true,loose:false,minR:4.3,minN:100};
+const F0={mode:'mine',types:{},cuis:{},by:'moto',unit:'min',dist:10,bmin:'',bmax:'',openNow:true,openUnk:false,avoid:true,loose:false,minR:4.3,minN:100};
 const S=Object.assign({loc:null,hist:[],block:[],gkey:'',useG:false,gn:{}},read('eat:v1',{}));
 S.f={...F0,...S.f};
 const f=S.f,save=()=>write('eat:v1',S);
@@ -533,15 +551,15 @@ function draw(){
   $('distNote').textContent=raw>K.MAXKM?`最遠只找 ${K.MAXKM} 公里內的店。`:f.unit==='min'?`${K.BY[f.by].n} ${f.dist} 分鐘，大約 ${km(r)}。`:`${K.BY[f.by].n}大約 ${K.mins(r,f.by)} 分鐘。`;
   press('budP',d=>String(BUD[d.i][1])===String(f.bmin)&&String(BUD[d.i][2])===String(f.bmax));
   for(const k of['bmin','bmax'])if(document.activeElement!==$(k))$(k).value=f[k];
-  $('budNote').textContent=g?'價位以 Google 顯示的為主，沒有的才用種類估算。':'免費地圖沒有價格，這裡是依種類概估，僅供參考。';
+  $('budNote').textContent=g?'價位以 Google 顯示的為主，沒有的才用種類估算。':'免費地圖沒有價格，這裡是依種類概估，用中間價來比。';
   press('minR',d=>+d.r===f.minR);press('minN',d=>+d.n===f.minN);
-  $('openNow').checked=f.openNow;$('avoid').checked=f.avoid;$('loose').checked=f.loose;
+  $('openNow').checked=f.openNow;$('avoid').checked=f.avoid;$('loose').checked=f.loose;$('openUnk').checked=f.openUnk;$('unkL').hidden=!f.openNow||g;
   if(S.loc&&!$('where').dataset.err)$('where').innerHTML=`出發點：<span class="where">${esc(S.loc.name)}</span>`;
   bar();
 }
 const lock=v=>['go','pk','list'].forEach(i=>$(i).disabled=v);
 function bar(){
-  const best=f.mode==='best',g=isG(),st=$('stat');let ok=true,h='';
+  const best=f.mode==='best',g=isG(),st=$('stat');let ok=true,h='';$('unkN').textContent='';
   const wait=()=>`正在抓附近的店，已經 <span id="sec">${Math.round((Date.now()-job.t0)/1000)}</span> 秒。第一次比較久，之後這一帶會直接打開。`;
   if(busy)h=msg||(job?wait():'正在找…');
   else if(msg)h=msg;
@@ -550,7 +568,7 @@ function bar(){
   else if(g)h=`按下後會用 ${K.queries(f).reduce((a,q)=>a+q.pages,0)} 次以內的 Google 查詢，本月已用 ${gUsed()} 次。`;
   else{
     const L=osmList(),full=near&&covers(near,S.loc,bucket(K.radius(f)));
-    if(L&&full){const n=L.filter(p=>!K.fails(p,f,ctx()).length).length;h=n?`<b>${n}</b>家符合，幫你留 1 家。`:'沒有符合的店。';if(!n)ok=false;suggest(L,n)}
+    if(L&&full){const n=L.filter(p=>!K.fails(p,f,ctx()).length).length;h=n?`<b>${n}</b>家符合，幫你留 1 家。`:'沒有符合的店。';if(!n)ok=false;const u=K.relax(L,f,ctx(),['nohours']);if(u){$('unkN').textContent=`（${u} 家）`;if(n)h+=`另外 ${u} 家沒寫營業時間，沒算進來。`}suggest(L,n)}
     else if(job)h=wait();
     else h='按下後開始找附近的店。';
   }
@@ -565,9 +583,9 @@ function suggest(L,n){
   fixes=[];
   if(L&&!n){
     const c=ctx(),x=f.mode==='mine',R=K.radius(f),add=(keys,label,fn,over=0)=>{const m=K.relax(L,f,c,keys);if(m>over)fixes.push([`${label}（${m} 家）`,fn]);return m};
-    add(['budget'],'不限預算',()=>{f.bmin=f.bmax=''});
-    add(['closed'],'現在沒開的也算',()=>{f.openNow=false});
-    if(x){const u=add(['unknown'],'沒標示種類的也算',()=>{f.loose=true});add(['type','unknown'],'不限種類',()=>{for(const k of K.want(f.types))delete f.types[k]},u);add(['cuis','unknown'],'不限口味',()=>{for(const k of K.want(f.cuis))delete f.cuis[k]},u)}
+    const w=add(['nohours'],'沒寫營業時間的也算',()=>{f.openUnk=true});add(['budget','noprice'],'不限預算',()=>{f.bmin=f.bmax=''});
+    add(['closed','nohours'],'現在沒開的也算',()=>{f.openNow=false},w);
+    if(x){const u=k=>K.relax(L,f,c,[k]);add(['unknown','unkCuis','noprice'],'沒寫種類或價位的也算',()=>{f.loose=true});add(['type','unknown'],'不限種類',()=>{for(const k of K.want(f.types))delete f.types[k]},u('unknown'));add(['cuis','unkCuis'],'不限口味',()=>{for(const k of K.want(f.cuis))delete f.cuis[k]},u('unkCuis'))}
     add(['eaten'],'最近吃過的也算',()=>{f.avoid=false});
     fixes=fixes.slice(0,3);
     if(R<K.MAXKM/K.DETOUR*1000-1)fixes.push(['再遠一點',()=>{const m=f.unit==='min'?Math.ceil(f.dist*1.5):Math.ceil(f.dist*3)/2;f.dist=f.unit==='min'?m:Math.min(K.MAXKM,m)}]);
@@ -592,7 +610,7 @@ $('distR').addEventListener('input',e=>{f.dist=+e.target.value;changed()});
 $('distN').addEventListener('input',e=>{const v=+e.target.value;if(v>0){f.dist=v;changed()}});
 $('distN').addEventListener('blur',draw);
 for(const k of['bmin','bmax'])$(k).addEventListener('input',e=>{const v=e.target.value;f[k]=v===''?'':Math.max(0,+v);changed()});
-for(const k of['openNow','avoid','loose'])$(k).addEventListener('change',e=>{f[k]=e.target.checked;changed()});
+for(const k of['openNow','openUnk','avoid','loose'])$(k).addEventListener('change',e=>{f[k]=e.target.checked;changed()});
 
 /* ---------- 出發地 ---------- */
 function setLoc(lat,lng,name){S.loc={lat,lng,name};delete $('where').dataset.err;$('hits').hidden=true;$('where').className='note';changed();if(!isG())loadNear().then(draw,()=>{})}
@@ -659,9 +677,9 @@ async function start(kind){
 const pool=()=>K.rank(round.L,f,{...ctx(),...round.x,seen:new Set(round.seen.map(p=>p.id))});
 $('go').onclick=()=>start('one');$('pk').onclick=()=>start('pk');$('list').onclick=()=>start('list');
 
-const label=p=>[...p.cuis.map(k=>K.C[k].n),...p.types.map(k=>K.T[k].n)].slice(0,3).join('　')||'種類沒有標示';
+const label=p=>{const o=K.front(p,f),c=o.cuis.map(k=>K.C[k].n),t=o.types.map(k=>K.T[k].n);return[...c.slice(0,t.length>1?1:2),...t].slice(0,3).join('　')||'種類沒有標示'};
 const fs=n=>{const l=[...n].reduce((a,c)=>a+(c.charCodeAt(0)<256?.55:1),0);return l<=4?'clamp(56px,17vw,92px)':l<=7?'clamp(40px,12vw,68px)':l<=12?'clamp(30px,8.6vw,50px)':'clamp(24px,6.4vw,36px)'};
-const sign=(p,tag='div',at='')=>`<${tag} class="sign lit" ${at} style="--fs:${fs(p.name)}">${icon(p.types[0]||'any','mas')}<b>${esc(p.name)}</b><span>${label(p)}</span></${tag}>`;
+const sign=(p,tag='div',at='')=>`<${tag} class="sign lit" ${at} style="--fs:${fs(p.name)}">${icon(K.front(p,f).types[0]||'any','mas')}<b>${esc(p.name)}</b><span>${label(p)}</span></${tag}>`;
 const money=p=>!p.price?'沒有資料':p.price[1]===Infinity?`$${p.price[0]} 以上`:p.price[0]===0?`$${p.price[1]} 以內`:`$${p.price[0]}–${p.price[1]}`;
 const clock=m=>{const d=new Date(Date.now()+m*6e4);return d.getHours()+':'+String(d.getMinutes()).padStart(2,'0')};
 const openTxt=p=>p.open==null?['沒有登記','出發前先看一下地圖或打電話']:p.open?['現在有開',p.left===Infinity?'':`到 ${clock(p.left)}`]:['現在沒開',''];
@@ -691,7 +709,7 @@ function brief(p){
   return[p.rating!=null&&`${p.rating.toFixed(1)} 分（${p.n.toLocaleString()} 則）`,`${K.BY[f.by].n} ${K.mins(p.d,f.by)} 分鐘`,p.price&&(p.src$==='real'?'':'約 ')+money(p),o].filter(Boolean).join('，');
 }
 function listRows(){
-  return K.sortList(round.all,round.sort).slice(0,round.max).map(p=>{const on=round.tick.has(p.id);return`<li><button class="open" data-a="open" data-id="${esc(p.id)}">${icon(p.types[0]||'any')}<span><b>${esc(p.name)}</b><small>${label(p)}</small><small>${brief(p)}</small></span></button><button class="tick" data-a="tick" data-id="${esc(p.id)}" aria-pressed="${on}" aria-label="把${esc(p.name)}加入比較"><i>${on?TICK:''}</i></button></li>`}).join('');
+  return K.sortList(round.all,round.sort).slice(0,round.max).map(p=>{const on=round.tick.has(p.id);return`<li><button class="open" data-a="open" data-id="${esc(p.id)}">${icon(K.front(p,f).types[0]||'any')}<span><b>${esc(p.name)}</b><small>${label(p)}</small><small>${brief(p)}</small></span></button><button class="tick" data-a="tick" data-id="${esc(p.id)}" aria-pressed="${on}" aria-label="把${esc(p.name)}加入比較"><i>${on?TICK:''}</i></button></li>`}).join('');
 }
 const dockText=()=>round.tick.size>1?`比這 ${round.tick.size} 家`:'還是幫我選一家';
 function showList(){
@@ -700,7 +718,7 @@ function showList(){
   <div class="seg">${Object.entries(SORTS).filter(([k])=>k!=='rating'||round.all.some(p=>p.rating!=null)).map(([k,n])=>`<button data-a="sort" data-id="${k}" aria-pressed="${k===round.sort}">${n}</button>`).join('')}</div>
   <ul class="list">${listRows()}</ul>
   ${left>0?`<button class="btn line" data-a="more">再看 ${Math.min(20,left)} 家（還有 ${left} 家）</button>`:''}
-  <p>${g?'Google 一次最多給 60 家，這裡不一定是全部。資料來源 <span translate="no">Google Maps</span>':'價位是依種類概估的。沒寫營業時間的店，出發前先確認有沒有開。'}</p>
+  <p>${g?'Google 一次最多給 60 家，這裡不一定是全部。資料來源 <span translate="no">Google Maps</span>':'價位是依種類概估的。'+(round.all.some(p=>p.open==null)?'沒寫營業時間的店，出發前先確認有沒有開。':'')}</p>
   <div class="dock"><p id="dockMsg" role="status" hidden></p><button class="btn big" data-a="dock">${dockText()}</button></div>`);
   scrollTo(0,y);
 }

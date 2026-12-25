@@ -111,7 +111,8 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
 .facts div{display:grid;grid-template-columns:auto 1fr;gap:12px;padding:10px 0;border-bottom:2px dotted var(--line);align-items:start}
 .facts dl>div:last-child{border:0}
 .facts dt{background:#d9f0ff;border-radius:99px;padding:1px 12px;font-size:15px;font-weight:700}
-.facts div:nth-child(2) dt{background:#ffe0ea}.facts div:nth-child(3) dt{background:#fff2bd}.facts div:nth-child(4) dt{background:#dcf6e2}
+.facts div:nth-child(2) dt{background:#ffe0ea}.facts div:nth-child(3) dt{background:#fff2bd}.facts div:nth-child(4) dt{background:#dcf6e2}.facts div:nth-child(5) dt{background:#ece2ff}
+.lnk{background:none;border:0;padding:8px 0;min-height:44px;font-size:14px;text-decoration:underline;text-underline-offset:3px;color:inherit;display:block;text-align:left}
 .facts dd{margin:0;font-weight:700}.facts small{font-weight:400;display:block;font-size:14px;color:var(--soft)}
 .facts dl{margin:0;display:contents}
 .facts p{padding:10px 0;font-size:14px;color:var(--soft);border-top:2px dotted var(--line)}
@@ -218,6 +219,7 @@ dialog::backdrop{background:#4b2a1e99}
     <section class="sec" id="sOpt"><h2>其他</h2><div>
       <label class="chk"><input type="checkbox" id="openNow">只要現在有開的</label>
       <label class="chk sub" id="unkL"><input type="checkbox" id="openUnk"><span>沒寫營業時間的也算<span id="unkN"></span></span></label>
+      <label class="chk" id="oldL"><input type="checkbox" id="old"><span>超過 3 年沒人確認的也算<span id="oldN"></span></span></label>
       <label class="chk"><input type="checkbox" id="avoid">避開 7 天內吃過的</label>
       <label class="chk" id="looseL"><input type="checkbox" id="loose">沒寫種類或價位的也算</label></div></section>
   </div></div>
@@ -358,6 +360,7 @@ function fails(p,f,x={}){
   const lo=f.bmin===''?0:+f.bmin,hi=f.bmax===''?Infinity:+f.bmax,a=Math.min(lo,hi),b=Math.max(lo,hi);
   if(f.bmin!==''||f.bmax!==''){const m=mid(p);if(m==null)o.push('noprice');else if(m<a||m>b)o.push('budget')}
   if(f.openNow){if(p.open==null){if(!f.openUnk)o.push('nohours')}else if(!p.open||p.left<mins(p.d,f.by)+20)o.push('closed')}
+  if(!f.old&&p.mo>OLD)o.push('stale');
   if(x.block?.has(p.id))o.push('no');
   if(f.avoid&&x.eaten?.has(p.id))o.push('eaten');
   if(x.seen?.has(p.id))o.push('no');
@@ -375,7 +378,7 @@ function score(p,f,rnd=Math.random){
   const R=radius(f),near=1-Math.min(1,p.d/R),t=trust(p),r=t==null?null:Math.min(1,Math.max(0,(t-3.4)/1.4));
   const sure=p.open===true?1:p.open===null?.4:0,cost={real:1,level:.7,guess:.5}[p.src$]||.3;
   if(f.mode==='best')return .85*(r||0)+.1*near+.05*cost;
-  return r==null?.35*near+.25*sure+.4*rnd():.5*r+.2*near+.1*sure+.1*cost+.1*rnd();
+  return r==null?.3*near+.2*sure+.15*(p.mo==null?.5:Math.max(0,1-p.mo/OLD))+.35*rnd():.5*r+.2*near+.1*sure+.1*cost+.1*rnd();
 }
 const rank=(L,f,x,rnd)=>L.filter(p=>!fails(p,f,x).length).map(p=>({p,s:score(p,f,rnd)})).sort((a,b)=>b.s-a.s).map(o=>o.p);
 /* 只放寬某一項，會多出幾家 */
@@ -387,14 +390,34 @@ function sortList(L,by){
   return[...L].sort((a,b)=>{const x=v(a),y=v(b);return x===y?a.d-b.d:x-y});
 }
 
-function fromOSM(e){
+/* 地圖上已經寫明收掉的店 */
+function gone(g,now){
+  const d=g.end_date||'';
+  return /歇業|停業|倒閉/.test([g.name,g['name:zh'],g.note,g.description,g['wheelchair:description']].join())||/已搬|搬遷|已關|結束營業/.test(g.name||'')
+    ||[g.abandoned,g.disused,g.closed].includes('yes')||/^\s*(Mo-Su\s+)?(off|closed)\s*$/i.test(g.opening_hours||'')||/^\d{4}/.test(d)&&new Date(d)<now;
+}
+/* 免費地圖不會自己發現店收了，所以看多久沒人確認。
+   fresh.js 記每家店最後「真的有人確認」的月份：整批補地址、改網址那種修改不算。編號只存跟前一個的差。 */
+const OLD=36; // 超過這麼多個月就當作可能不在了
+function freshMap(F){const m=new Map();for(const[k,s]of Object.entries(F.g))for(const p of s.split(';')){let id=0;for(const x of p.slice(2).split(','))m.set(p[0]+(id+=parseInt(x,36)),k)}return{at:F.at,m}}
+/* 同一次修改動到 25 家以上，多半是坐在電腦前整批改的 */
+function bulkOf(L){const c=new Map();for(const e of L)if(e.version>1)c.set(e.changeset,(c.get(e.changeset)||0)+1);return new Set([...c].filter(x=>x[1]>=25).map(x=>x[0]))}
+function lastSeen(e,{now,F,bulk}){
+  if(!e.timestamp)return undefined; // 沒有時間資料就不判斷
+  const g=e.tags||{},t=e.timestamp.slice(0,10),today=now.toISOString().slice(0,10),a=[F?.m.get(e.type[0]+e.id)];
+  if((!F||t>F.at)&&(e.version===1||!bulk?.has(e.changeset)))a.push(t);
+  for(const k of['check_date','check_date:opening_hours','opening_hours:check_date','survey:date'])if(/^20\d\d-\d\d/.test(g[k])&&g[k]<=today)a.push(g[k]);
+  return a.filter(Boolean).map(x=>x.slice(0,7)).sort().pop()||'';
+}
+const monthsAgo=(s,now=new Date())=>s===undefined?undefined:s?(now.getFullYear()-s.slice(0,4))*12+now.getMonth()+1-s.slice(5,7):Infinity;
+function fromOSM(e,{now=new Date(),F,bulk}={}){
   const g=e.tags||{},name=(g['name:zh-Hant']||g['name:zh']||g.name||'').trim(),tags=(g.cuisine||'').toLowerCase().split(/[;,、]/).map(s=>s.trim()).filter(Boolean);
   if(g['diet:vegetarian']==='only'||g['diet:vegan']==='only')tags.push('vegetarian');
   const lat=e.lat??e.center?.lat,lng=e.lon??e.center?.lon;
-  if(!name||lat==null||drinkOnly(name,tags))return null;
-  return{id:'o:'+e.type[0]+e.id,name,lat,lng,tags,am:g.amenity,oh:g.opening_hours||'',addr:[g['addr:street'],g['addr:housenumber']&&g['addr:housenumber']+'號'].filter(Boolean).join('')};
+  if(!name||lat==null||drinkOnly(name,tags)||gone(g,now))return null;
+  return{id:'o:'+e.type[0]+e.id,name,lat,lng,tags,am:g.amenity,oh:g.opening_hours||'',seen:lastSeen(e,{now,F,bulk}),addr:[g['addr:street'],g['addr:housenumber']&&g['addr:housenumber']+'號'].filter(Boolean).join('')};
 }
-function hydrate(r,loc,now){const c=classify(r.name,r.tags,r.am),h=hours(r.oh,now),price=guessPrice(c.types,c.cuis,r.name);return{...r,...c,...h,d:meters(loc,r),price,src$:price?'guess':null,rating:null,n:0,src:'osm'}}
+function hydrate(r,loc,now){const c=classify(r.name,r.tags,r.am),h=hours(r.oh,now),price=guessPrice(c.types,c.cuis,r.name);return{...r,...c,...h,mo:monthsAgo(r.seen,now),d:meters(loc,r),price,src$:price?'guess':null,rating:null,n:0,src:'osm'}}
 const LEVEL={PRICE_LEVEL_FREE:[0,50],PRICE_LEVEL_INEXPENSIVE:[50,200],PRICE_LEVEL_MODERATE:[200,600],PRICE_LEVEL_EXPENSIVE:[600,1500],PRICE_LEVEL_VERY_EXPENSIVE:[1500,Infinity]};
 function fromGoogle(g,loc,hint={},now=new Date()){
   const name=g.displayName?.text||'',c=classify(name,[]),add=(a,k)=>k&&!a.length&&a.push(k); // 店名看不出來才相信搜尋的種類
@@ -416,7 +439,7 @@ function queries(f){
   if(o.length===1)o[0].pages=2;
   return o.slice(0,6);
 }
-return{TYPES,CUIS,BY,T,C,DETOUR,MAXKM,meters,classify,drinkOnly,guessPrice,hours,roadKm,mins,radius,want,nope,mid,fails,front,trust,score,rank,relax,sortList,fromOSM,hydrate,fromGoogle,queries};
+return{TYPES,CUIS,BY,T,C,DETOUR,MAXKM,meters,classify,drinkOnly,guessPrice,hours,roadKm,mins,radius,want,nope,mid,fails,front,trust,score,rank,relax,sortList,OLD,freshMap,bulkOf,fromOSM,hydrate,fromGoogle,queries};
 })();
 </script>
 
@@ -429,7 +452,7 @@ const DAY=864e5,SWAPS=3,GCAP=900;
 /* ---------- 記憶 ---------- */
 const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
 const write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}};
-const F0={mode:'mine',types:{},cuis:{},by:'moto',unit:'min',dist:10,bmin:'',bmax:'',openNow:true,openUnk:false,avoid:true,loose:false,minR:4.3,minN:100};
+const F0={mode:'mine',types:{},cuis:{},by:'moto',unit:'min',dist:10,bmin:'',bmax:'',openNow:true,openUnk:false,old:false,avoid:true,loose:false,minR:4.3,minN:100};
 const S=Object.assign({loc:null,hist:[],block:[],gkey:'',useG:false,gn:{}},read('eat:v1',{}));
 S.f={...F0,...S.f};
 const f=S.f,save=()=>write('eat:v1',S);
@@ -457,20 +480,28 @@ function askOverpass(q){
     next();
   });
 }
+/* 每家店最後有人確認的月份；抓不到就先只看地圖上的更新時間 */
+let freshJob=null;
+const loadFresh=()=>freshJob??=new Promise(ok=>{
+  const s=document.createElement('script'),end=()=>{const F=window.FRESH?K.freshMap(window.FRESH):null;if(!F)freshJob=null;ok(F)};
+  s.onload=s.onerror=end;setTimeout(end,15000);s.src='fresh.js?v=2026-12-25';document.head.append(s);
+});
+try{localStorage.removeItem('eat:map')}catch{} // 舊的暫存沒有確認時間
 function loadNear(){
   const loc=S.loc,r=bucket(K.radius(f));
   if(!loc)return Promise.reject(Error('noloc'));
   if(covers(near,loc,r))return Promise.resolve(near);
-  const hit=read('eat:map',[]).find(c=>covers(c,loc,r)&&Date.now()-c.t<14*DAY);
+  const hit=read('eat:near',[]).find(c=>covers(c,loc,r)&&Date.now()-c.t<14*DAY);
   if(hit){near=hit;return Promise.resolve(near)}
   if(job&&covers(job,loc,r))return job.p;
   const me=job={...loc,r,t0:Date.now()};
-  const q=`[out:json][timeout:60];nwr["amenity"~"^(restaurant|fast_food|cafe|food_court)$"]["name"](around:${r+200},${loc.lat.toFixed(5)},${loc.lng.toFixed(5)});out center tags;`;
-  me.p=askOverpass(q).then(j=>{
-    const list=j.elements.map(K.fromOSM).filter(Boolean),got={lat:loc.lat,lng:loc.lng,r,t:Date.now(),list};
+  const q=`[out:json][timeout:60];nwr["amenity"~"^(restaurant|fast_food|cafe|food_court)$"]["name"](around:${r+200},${loc.lat.toFixed(5)},${loc.lng.toFixed(5)});out meta center;`;
+  me.p=Promise.all([askOverpass(q),loadFresh()]).then(([j,F])=>{
+    const x={now:new Date(),F,bulk:K.bulkOf(j.elements)},list=j.elements.map(e=>K.fromOSM(e,x)).filter(Boolean),got={lat:loc.lat,lng:loc.lng,r,t:Date.now(),list};
     if(job===me)near=got;
-    const old=read('eat:map',[]).filter(c=>K.meters(c,loc)>150);
-    for(let n=2;n>=0;n--)if(write('eat:map',[got,...old.slice(0,n)]))break;
+    if(!F)return got;
+    const old=read('eat:near',[]).filter(c=>K.meters(c,loc)>150);
+    for(let n=2;n>=0;n--)if(write('eat:near',[got,...old.slice(0,n)]))break;
     return got;
   }).finally(()=>{if(job===me)job=null;draw()});
   me.p.catch(()=>{});
@@ -553,13 +584,13 @@ function draw(){
   for(const k of['bmin','bmax'])if(document.activeElement!==$(k))$(k).value=f[k];
   $('budNote').textContent=g?'價位以 Google 顯示的為主，沒有的才用種類估算。':'免費地圖沒有價格，這裡是依種類概估，用中間價來比。';
   press('minR',d=>+d.r===f.minR);press('minN',d=>+d.n===f.minN);
-  $('openNow').checked=f.openNow;$('avoid').checked=f.avoid;$('loose').checked=f.loose;$('openUnk').checked=f.openUnk;$('unkL').hidden=!f.openNow||g;
+  $('openNow').checked=f.openNow;$('avoid').checked=f.avoid;$('loose').checked=f.loose;$('openUnk').checked=f.openUnk;$('unkL').hidden=!f.openNow||g;$('old').checked=f.old;$('oldL').hidden=g;
   if(S.loc&&!$('where').dataset.err)$('where').innerHTML=`出發點：<span class="where">${esc(S.loc.name)}</span>`;
   bar();
 }
 const lock=v=>['go','pk','list'].forEach(i=>$(i).disabled=v);
 function bar(){
-  const best=f.mode==='best',g=isG(),st=$('stat');let ok=true,h='';$('unkN').textContent='';
+  const best=f.mode==='best',g=isG(),st=$('stat');let ok=true,h='';$('unkN').textContent=$('oldN').textContent='';
   const wait=()=>`正在抓附近的店，已經 <span id="sec">${Math.round((Date.now()-job.t0)/1000)}</span> 秒。第一次比較久，之後這一帶會直接打開。`;
   if(busy)h=msg||(job?wait():'正在找…');
   else if(msg)h=msg;
@@ -568,7 +599,7 @@ function bar(){
   else if(g)h=`按下後會用 ${K.queries(f).reduce((a,q)=>a+q.pages,0)} 次以內的 Google 查詢，本月已用 ${gUsed()} 次。`;
   else{
     const L=osmList(),full=near&&covers(near,S.loc,bucket(K.radius(f)));
-    if(L&&full){const n=L.filter(p=>!K.fails(p,f,ctx()).length).length;h=n?`<b>${n}</b>家符合，幫你留 1 家。`:'沒有符合的店。';if(!n)ok=false;const u=K.relax(L,f,ctx(),['nohours']);if(u){$('unkN').textContent=`（${u} 家）`;if(n)h+=`另外 ${u} 家沒寫營業時間，沒算進來。`}suggest(L,n)}
+    if(L&&full){const n=L.filter(p=>!K.fails(p,f,ctx()).length).length;h=n?`<b>${n}</b>家符合，幫你留 1 家。`:'沒有符合的店。';if(!n)ok=false;const u=K.relax(L,f,ctx(),['nohours']),v=K.relax(L,f,ctx(),['stale']),o=[];if(u){$('unkN').textContent=`（${u} 家）`;o.push(u+' 家沒寫營業時間')}if(v){$('oldN').textContent=`（${v} 家）`;o.push(v+' 家太久沒人確認')}if(n&&o.length)h+=`另外 ${o.join('、')}，沒算進來。`;suggest(L,n)}
     else if(job)h=wait();
     else h='按下後開始找附近的店。';
   }
@@ -578,12 +609,14 @@ function bar(){
   if(best&&!g&&S.loc&&!busy){fixes=[['設定 Google 金鑰',()=>openSet()],['改成照我勾的選',()=>{f.mode='mine'}]];showFix()}
   else if(msg&&!busy&&g){fixes=[['改用免費地圖',()=>{S.useG=false;if(f.mode==='best')f.mode='mine'}]];showFix()}
 }
-/* 找不到店時，直接告訴他放寬哪一項有用 */
+/* 找不到店、或選擇太少時，直接告訴他放寬哪一項有用 */
 function suggest(L,n){
   fixes=[];
-  if(L&&!n){
+  if(L&&n<5){
     const c=ctx(),x=f.mode==='mine',R=K.radius(f),add=(keys,label,fn,over=0)=>{const m=K.relax(L,f,c,keys);if(m>over)fixes.push([`${label}（${m} 家）`,fn]);return m};
-    const w=add(['nohours'],'沒寫營業時間的也算',()=>{f.openUnk=true});add(['budget','noprice'],'不限預算',()=>{f.bmin=f.bmax=''});
+    const w=add(['nohours'],'沒寫營業時間的也算',()=>{f.openUnk=true}),v=add(['stale'],'太久沒人確認的也算',()=>{f.old=true});
+    if(n)return showFix();
+    if(!w&&!v)add(['nohours','stale'],'資料不齊的也算',()=>{f.openUnk=f.old=true});add(['budget','noprice'],'不限預算',()=>{f.bmin=f.bmax=''});
     add(['closed','nohours'],'現在沒開的也算',()=>{f.openNow=false},w);
     if(x){const u=k=>K.relax(L,f,c,[k]);add(['unknown','unkCuis','noprice'],'沒寫種類或價位的也算',()=>{f.loose=true});add(['type','unknown'],'不限種類',()=>{for(const k of K.want(f.types))delete f.types[k]},u('unknown'));add(['cuis','unkCuis'],'不限口味',()=>{for(const k of K.want(f.cuis))delete f.cuis[k]},u('unkCuis'))}
     add(['eaten'],'最近吃過的也算',()=>{f.avoid=false});
@@ -610,7 +643,7 @@ $('distR').addEventListener('input',e=>{f.dist=+e.target.value;changed()});
 $('distN').addEventListener('input',e=>{const v=+e.target.value;if(v>0){f.dist=v;changed()}});
 $('distN').addEventListener('blur',draw);
 for(const k of['bmin','bmax'])$(k).addEventListener('input',e=>{const v=e.target.value;f[k]=v===''?'':Math.max(0,+v);changed()});
-for(const k of['openNow','openUnk','avoid','loose'])$(k).addEventListener('change',e=>{f[k]=e.target.checked;changed()});
+for(const k of['openNow','openUnk','old','avoid','loose'])$(k).addEventListener('change',e=>{f[k]=e.target.checked;changed()});
 
 /* ---------- 出發地 ---------- */
 function setLoc(lat,lng,name){S.loc={lat,lng,name};delete $('where').dataset.err;$('hits').hidden=true;$('where').className='note';changed();if(!isG())loadNear().then(draw,()=>{})}
@@ -650,7 +683,7 @@ let depth=0; // 0 首頁、1 決定畫面、2 從清單點開的店
 history.scrollRestoration='manual';
 function toStage(html){stage.innerHTML=html;$('home').hidden=true;$('stage').hidden=false;if(!depth){depth=1;history.pushState({s:1},'')}scrollTo(0,0);stage.querySelector('h2,.sign')?.focus?.()}
 function toHome(){depth=0;$('stage').hidden=true;$('home').hidden=false;msg='';draw();scrollTo(0,0)}
-addEventListener('popstate',()=>{if(depth===2){depth=1;showList()}else if(depth)toHome()});
+addEventListener('popstate',()=>{if(depth===2&&round.all.length){depth=1;showList()}else if(depth)toHome()});
 const goHome=()=>{const d=depth;toHome();if(d)history.go(-d)};
 if(history.state?.s)history.replaceState(null,'');
 
@@ -683,21 +716,23 @@ const sign=(p,tag='div',at='')=>`<${tag} class="sign lit" ${at} style="--fs:${fs
 const money=p=>!p.price?'沒有資料':p.price[1]===Infinity?`$${p.price[0]} 以上`:p.price[0]===0?`$${p.price[1]} 以內`:`$${p.price[0]}–${p.price[1]}`;
 const clock=m=>{const d=new Date(Date.now()+m*6e4);return d.getHours()+':'+String(d.getMinutes()).padStart(2,'0')};
 const openTxt=p=>p.open==null?['沒有登記','出發前先看一下地圖或打電話']:p.open?['現在有開',p.left===Infinity?'':`到 ${clock(p.left)}`]:['現在沒開',''];
+const seenTxt=p=>p.mo==null?'不確定':p.mo>K.OLD?'超過 3 年沒人確認':p.mo<1?'這個月有人確認過':`${+p.seen.slice(0,4)} 年 ${+p.seen.slice(5)} 月有人確認過`;
 const lookUrl=p=>p.url||`https://www.google.com/maps/search/${encodeURIComponent(p.name)}/@${p.lat},${p.lng},17z`;
 const dirUrl=p=>'https://www.google.com/maps/dir/?'+new URLSearchParams({api:1,destination:p.src==='google'?p.name:p.lat+','+p.lng,...(p.src==='google'&&{destination_place_id:p.id.slice(2)}),travelmode:K.BY[f.by].g});
 function facts(p){
   const o=openTxt(p),row=(a,b,c)=>`<div><dt>${a}</dt><dd>${b}${c?`<small>${c}</small>`:''}</dd></div>`;
-  return`<div class="facts"><dl>${row('多遠',`${K.BY[f.by].n}約 ${K.mins(p.d,f.by)} 分鐘`,`約 ${km(p.d)}${p.addr?'，'+esc(p.addr):''}`)}${row('每人',money(p),{guess:'依種類概估，不是店家定價',level:'依 Google 價位等級換算'}[p.src$]||'')}${row('評價',p.rating!=null?`${p.rating.toFixed(1)} 分`:'免費地圖沒有評價',p.rating!=null?`${p.n.toLocaleString()} 則評論`:`<a href="${esc(lookUrl(p))}" target="_blank" rel="noopener">到 Google 地圖看評價</a>`)}${row('營業',o[0],o[1])}</dl>${p.src==='google'?`<p><a href="${esc(lookUrl(p))}" target="_blank" rel="noopener">看評論和照片</a>　資料來源 <span translate="no">Google Maps</span></p>`:''}</div>`;
+  return`<div class="facts"><dl>${row('多遠',`${K.BY[f.by].n}約 ${K.mins(p.d,f.by)} 分鐘`,`約 ${km(p.d)}${p.addr?'，'+esc(p.addr):''}`)}${row('每人',money(p),{guess:'依種類概估，不是店家定價',level:'依 Google 價位等級換算'}[p.src$]||'')}${row('評價',p.rating!=null?`${p.rating.toFixed(1)} 分`:'免費地圖沒有評價',p.rating!=null?`${p.n.toLocaleString()} 則評論`:`<a href="${esc(lookUrl(p))}" target="_blank" rel="noopener">到 Google 地圖看評價</a>`)}${row('營業',o[0],o[1])}${p.src==='osm'?row('還在嗎',seenTxt(p),`<a href="${esc(lookUrl(p))}" target="_blank" rel="noopener">出發前到 Google 地圖看有沒有歇業</a><button type="button" class="lnk" data-a="gone">已經收掉了，別再出現</button>`):''}</dl>${p.src==='google'?`<p><a href="${esc(lookUrl(p))}" target="_blank" rel="noopener">看評論和照片</a>　資料來源 <span translate="no">Google Maps</span></p>`:''}</div>`;
 }
 function whyText(p){
+  if(round.note){const t=round.note;round.note='';return t}
   if(round.from)return'你從清單裡挑的。喜歡就決定，不然回清單看別家。';
   const k=round.seen.length;
   if(k)return`換過 ${k} 次，這是照你說的原因調整後的下一家。`;
   if(f.mode==='best')return`${round.n} 家達到門檻，把評分和評論數一起算，這家最高。`;
-  return p.rating!=null?`${round.n} 家符合，一起看評價、距離和價位後選出這家。`:`${round.n} 家符合。沒有評價可以比，所以從近的、確定有開的優先抽出這家。`;
+  return p.rating!=null?`${round.n} 家符合，一起看評價、距離和價位後選出這家。`:`${round.n} 家符合。沒有評價可以比，所以從近的、確定有開的、最近有人確認過的優先抽出這家。`;
 }
 function show(p){
-  cur=p;
+  cur=p;done.on=false;
   toStage(`<button class="back" data-a="home">回去改條件</button>${sign(p)}<p>${whyText(p)}</p>${facts(p)}
   <button class="btn big" data-a="ok">就吃這家</button>
   ${round.from?'<button class="btn line" data-a="back">回清單看別家</button>':`<button class="btn line" data-a="${round.left?'swap':'pk'}">${round.left?`換一家（還能換 ${round.left} 次）`:'換完了，從看過的裡面比出一家'}</button>`}`);
@@ -718,7 +753,7 @@ function showList(){
   <div class="seg">${Object.entries(SORTS).filter(([k])=>k!=='rating'||round.all.some(p=>p.rating!=null)).map(([k,n])=>`<button data-a="sort" data-id="${k}" aria-pressed="${k===round.sort}">${n}</button>`).join('')}</div>
   <ul class="list">${listRows()}</ul>
   ${left>0?`<button class="btn line" data-a="more">再看 ${Math.min(20,left)} 家（還有 ${left} 家）</button>`:''}
-  <p>${g?'Google 一次最多給 60 家，這裡不一定是全部。資料來源 <span translate="no">Google Maps</span>':'價位是依種類概估的。'+(round.all.some(p=>p.open==null)?'沒寫營業時間的店，出發前先確認有沒有開。':'')}</p>
+  <p>${g?'Google 一次最多給 60 家，這裡不一定是全部。資料來源 <span translate="no">Google Maps</span>':'價位是依種類概估的。'+(round.all.some(p=>p.open==null)?'沒寫營業時間的店，出發前先確認有沒有開。':'')+'地圖是大家一起填的，偶爾還是會有收掉的店，點進去按「已經收掉了」就不會再出現。'}</p>
   <div class="dock"><p id="dockMsg" role="status" hidden></p><button class="btn big" data-a="dock">${dockText()}</button></div>`);
   scrollTo(0,y);
 }
@@ -749,13 +784,25 @@ $('why').onclick=e=>{
   save();
   round.seen.push(p);round.left--;
   if(w==='never'||w==='ate')round.drop=[...(round.drop||[]),p.id];
+  nextOne();
+};
+function nextOne(){
   const nx=pool()[0];
   if(nx)return show(nx);
   const c=finalists();
   if(c.length>1)return pkStart(c,'照你說的條件，附近沒有別家了。從看過的裡面選：');
   if(c.length)return done(c[0],'附近只剩這家符合，不用再想了。');
   goHome();msg='符合的都看過了，改一下條件再來。';bar();
-};
+}
+/* 店收掉了：以後不再出現，也不算他換過一次 */
+function goneShop(p){
+  if(done.on){done.undo();done.on=false}
+  S.block.unshift(ref(p,{gone:1}));save();
+  round.drop=[...(round.drop||[]),p.id];
+  if(round.all)round.all=round.all.filter(q=>q.id!==p.id);
+  if(round.from)return history.back();
+  round.note='收掉的那家記下來了，以後不會再出現。換成這家：';nextOne();round.note='';
+}
 const finalists=()=>round.seen.filter(p=>!round.drop?.includes(p.id));
 
 /* 兩家兩家比：贏的留下，比完一定有一家 */
@@ -770,7 +817,7 @@ function pkShow(){
 function pkPick(w){const b=pk.rest.shift();if(w==='auto')w=K.score(b,f)>K.score(pk.champ,f)?'b':'a';if(w==='b')pk.champ=b;pk.i++;pk.note='';pk.rest.length?pkShow():done(pk.champ,'一路比下來，這家贏了。')}
 
 function done(p,why){
-  cur=p;const h=ref(p,{t:Date.now()});S.hist.unshift(h);S.hist=S.hist.slice(0,100);save();
+  cur=p;done.on=true;const h=ref(p,{t:Date.now()});S.hist.unshift(h);S.hist=S.hist.slice(0,100);save();
   toStage(`<h2>決定了，出發吧</h2>${sign(p)}<p>${why||'已經選好了，不用再看別家。'}</p>${facts(p)}
   <a class="btn big" href="${esc(dirUrl(p))}" target="_blank" rel="noopener">開始導航</a>
   <div class="two"><button class="btn line" data-a="share">傳給一起吃的人</button><button class="btn line" data-a="undo">按錯了</button></div><p id="shareMsg" role="status"></p><button class="back" data-a="home">回首頁</button>`);
@@ -782,6 +829,7 @@ stage.addEventListener('click',async e=>{
   else if(['open','sort','more','tick','dock'].includes(a))listAct(a,el);
   else if(a==='back')history.back();
   else if(a==='ok')done(cur);
+  else if(a==='gone')goneShop(cur);
   else if(a==='swap'){$('why').querySelector('[data-w=far]').hidden=cur.d<600;$('why').querySelector('[data-w=cost]').hidden=!cur.price;$('dSwap').showModal()}
   else if(a==='pk'){const L=[...finalists(),cur];L.length>1?pkStart(L):done(cur,'其他家都被你刷掉了，就是這家。')}
   else if(a==='a'||a==='b'||a==='auto')pkPick(a);
@@ -810,7 +858,7 @@ const gname=new Map();
 function drawHist(){
   const nm=x=>esc(x.name||gname.get(x.id)||'Google 店家'),li=(L,b,t)=>L.map((x,i)=>`<li><span>${t(x)}<b>${nm(x)}</b></span><button data-l="${b}" data-i="${i}">${b==='h'?'刪除':'解除'}</button></li>`).join('');
   $('hist').innerHTML=li(S.hist.slice(0,30),'h',x=>{const d=new Date(x.t);return`${d.getMonth()+1}/${d.getDate()}　`})||'<li>還沒有紀錄。按下「就吃這家」後會記在這裡。</li>';
-  $('blk').innerHTML=li(S.block,'b',()=>'');$('blkH').hidden=!S.block.length;
+  $('blk').innerHTML=li(S.block,'b',x=>x.gone?'收掉了　':'');$('blkH').hidden=!S.block.length;
   $('histG').hidden=![...S.hist.slice(0,30),...S.block].some(x=>x.id[0]==='g');
 }
 $('oHist').onclick=async()=>{
